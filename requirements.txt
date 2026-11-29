@@ -1,0 +1,6 @@
+numpy
+tifffile
+imagecodecs
+pillow
+mapbox_earcut
+pygltflib
