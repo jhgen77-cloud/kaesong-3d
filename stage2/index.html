@@ -1381,42 +1381,51 @@ function horn(t,n,dur,vol0){const vol=vol0*1.7,C=MUS.ctx,lp=C.createBiquadFilter
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.14);g.gain.setValueAtTime(vol,t+Math.max(.15,dur-.3));g.gain.linearRampToValueAtTime(0,t+dur);lp.connect(g);g.connect(MUS.out);send(g,.7);
   for(const d of [-5,0,5]){const o=C.createOscillator(),vg=C.createGain();o.type='sawtooth';o.frequency.value=NOTE(n);o.detune.value=d;vg.gain.value=.33;o.connect(vg);vg.connect(lp);o.start(t);o.stop(t+dur+.05)}}
 function musSection(){if(T>=1)return 8;return phaseIdx()}
+// 다이내믹한 오케스트라: 112 BPM, 현악이 짧게 끊어 달리는 리듬(3+3+2 악센트) 위에 호른·바이올린 선율과 금관이 쌓임. 타악·효과음 없음
+function spic(t,n,vol,cut,pan){for(const d of [-7,0,7])tone({f:NOTE(n),t,dur:.13,vol:vol/2.2,att:.004,rel:.11,cut:cut||2200,q:.8,det:d,pan:(pan||0)+d/40,send:.35})}
+function stab(t,notes,vol,len){for(const n of notes)for(const d of [-5,5])tone({f:NOTE(n),t,dur:len||.22,vol,att:.012,rel:(len||.22)*.6,cut:700,cut2:1900,sweep:.06,q:.8,det:d,send:.5})}
 function musSchedule(){
-  const C=MUS.ctx,bpm=88,beat=60/bpm,six=beat/4;
+  const C=MUS.ctx,bpm=112,beat=60/bpm,six=beat/4;
   while(MUS.next<C.currentTime+.3){
     const t=MUS.next,s=MUS.step,st=s%16,bar=Math.floor(s/16);
     if(MUS.fin){MUS.next+=six;MUS.step++;continue}
     let sec=musSection();
     if(sec===8){musFinale(t);MUS.next+=six;MUS.step++;continue}
-    if(sec!==MUS.sec&&st===0){MUS.sg.gain.setTargetAtTime([.62,.68,.76,.84,.92,1,1.1,.78][sec],t,2);MUS.sec=sec}
-    sec=Math.max(0,MUS.sec);const out=sec===7;                      // 완공 뒤: 잔잔한 마무리
-    const [bass,ct]=sec===0?CH[0]:CH[bar%16],barDur=16*six,L=out?2:sec;
+    if(sec!==MUS.sec&&st===0){MUS.sg.gain.setTargetAtTime([.62,.7,.78,.86,.93,1,1.1,1.0][sec],t,1.2);MUS.sec=sec}
+    sec=Math.max(0,MUS.sec);const out=sec===7;                       // 완공 뒤: 넓게 펼쳐지는 마무리
+    const [bass,ct]=CH[bar%16],barDur=16*six,acc=st===0||st===6||st===12,L=out?5:sec;
     if(st===0){
-      strs(t,[bass,bass-12],barDur+.6,.018+.003*L,420+60*L,.9);                         // 첼로·더블베이스
-      if(sec>=1)strs(t,ct,barDur+.6,.011+.002*L,1000+220*L,.8);                          // 비올라·첼로 화음
-      if(sec>=2&&!out)strs(t,[ct[0]+12,ct[1]+12,ct[2]+12],barDur+.6,.005+.002*L,1500+300*L,.9);   // 바이올린 화음
-      if(sec>=5&&!out){for(const n of [bass+12,ct[0],ct[2]])horn(t,n,barDur+.2,.012+.004*(sec-5))}     // 금관 화음
-      if(sec>=6&&!out)choir2(t,[ct[0]+12,ct[1]+12,ct[2]+12],barDur+.4,.05,'a');
-      if(sec<=2||out)piano(t,[69,76,72,76][bar%4]+(sec===2?12:0),.06,3.5);
-      if(sec>=1&&sec<=2&&bar%2===1)piano(t+beat*2,ct[1]+12,.045,3);
+      strs(t,[bass,bass-12],barDur+.4,.014+.002*L,420+50*L,.5);
+      if(sec>=1)strs(t,ct,barDur+.4,.007+.0018*L,950+200*L,.5);
+      if(sec>=3)strs(t,[ct[0]+12,ct[2]+12],barDur+.4,.004+.0016*L,1700+260*L,.6);
+      if(sec>=5)for(const n of [bass+12,ct[0],ct[2]])horn(t,n,barDur+.1,.011+.003*(L-5));
+      if(sec>=6)choir2(t,[ct[0]+12,ct[1]+12,ct[2]+12],barDur+.3,out?.06:.045,'a');
+      if(sec===0)piano(t,[69,76,72,76][bar%4],.05,2.5);
     }
-    // 현의 잔잔한 맥박 (8분음표)
-    if(sec>=2&&!out&&st%2===0){const k=st/2,n=[ct[0],ct[2],ct[1],ct[2],ct[0]+12,ct[2],ct[1],ct[2]][k];
-      for(const d of [-6,6])tone({f:NOTE(n),t,dur:six*1.5,vol:(.012+.0035*sec)*(k%4===0?1.25:1),att:.012,rel:six*.9,cut:1300+250*sec,q:.6,det:d,pan:d/10,send:.4})}
-    // 주제: 호른 → 바이올린 → 한 옥타브 위
-    if(sec>=3&&s%4===0){const bt=Math.floor(s/4)%64;let acc=0;for(const [n,b] of THEME){if(acc===bt){const dur=b*beat+.12;
-      if(out)piano(t,n-12,.06,dur+1.5);
-      else{horn(t,n-12,dur,.03+.006*(sec-3));if(sec>=4)strs(t,[n],dur+.15,.02+.006*(sec-4),2400+300*sec,.18);if(sec>=6)strs(t,[n+12],dur+.15,.014,3600,.2)}}acc+=b}}
-    // 첼로 대선율
-    if(sec>=4&&!out&&st%8===0){const k=st/8;strs(t,[k?ct[1]-12:ct[2]-12],8*six+.2,.016,1100,.3)}
+    if(!out){
+      // 첼로·베이스가 짧게 끊어 밀고 가는 맥박 (8분음표, 3+3+2 악센트)
+      if(st%2===0&&(sec>=1||st%4===0))spic(t,bass+(st%4===2&&sec>=2?12:0),(.035+.006*sec)*(acc?1.5:.8),900+120*sec,-.25);
+      // 비올라·바이올린의 달리는 분산화음 (16분음표)
+      if(sec>=2||(sec>=0&&st%2===0)){const pat=[0,2,1,2, 0,2,1,2, 3,2,1,2, 0,2,3,2],tn=[ct[0],ct[1],ct[2],ct[0]+12][pat[st]];
+        spic(t,tn+12,(.02+.005*sec)*(acc?1.55:st%2?.6:.9),1700+300*sec,.25);
+        if(sec>=5)spic(t,tn+24,.014*(acc?1.5:.7),3600,.45)}
+      // 금관이 악센트를 찍음
+      if(sec>=4&&acc)stab(t,[bass+12,ct[0],ct[1],ct[2]],.014+.004*(sec-4));
+      if(sec>=6&&(st===14||st===15)&&bar%2===1)stab(t,[ct[1]+12,ct[2]+12],.012,.1);
+    }
+    // 주제: 호른 → 바이올린 → 한 옥타브 위 (완공 뒤에는 현악 전체가 넓게)
+    if(sec>=3&&s%4===0){const bt=Math.floor(s/4)%64;let a2=0;for(const [n,b] of THEME){if(a2===bt){const dur=b*beat+.1;
+      horn(t,n-12,dur,.032+.006*(L-3));if(sec>=4)strs(t,[n],dur+.12,.02+.005*(L-4),2500+300*L,.12);if(sec>=6)strs(t,[n+12],dur+.12,.014,3800,.14)}a2+=b}}
+    // 단계가 끝나 갈 때 위로 달려 올라가는 현악
+    if(sec>=2&&!out&&bar%8===7&&st>=8){const sc=[57,59,60,62,64,65,67,69];spic(t,sc[st-8]+12+(sec>=5?12:0),.03+.004*sec,3000,.1)}
     MUS.next+=six;MUS.step++;
   }
 }
 function musFinale(t){   // 끝: 다장조로 밝게 풀리는 긴 화음
-  if(MUS.fin)return;MUS.fin=true;const beat=60/88;MUS.sg.gain.setTargetAtTime(.95,t,.5);
-  strs(t,[36,48],beat*12,.03,500,1);strs(t,[55,60,64,67],beat*12,.02,1800,1.2);strs(t,[72,76,79],beat*12,.012,3000,1.5);for(const n of [48,55,64])horn(t,n,beat*10,.018);
-  [60,64,67,72,76,79,84].forEach((n,k)=>piano(t+beat*2+k*.12,n,.05,5));
-  const C=MUS.ctx;MUS.master.gain.setTargetAtTime(0,t+beat*9,2.2);
+  if(MUS.fin)return;MUS.fin=true;const beat=60/112;MUS.sg.gain.setTargetAtTime(1.05,t,.3);
+  stab(t,[48,55,60,64,67],.03,.5);strs(t,[36,48],beat*14,.03,520,.3);strs(t,[55,60,64,67],beat*14,.02,2000,.4);strs(t,[72,76,79],beat*14,.013,3400,.5);for(const n of [48,55,64,72])horn(t,n,beat*12,.02);
+  choir2(t,[60,64,67,72],beat*13,.06,'a');[60,64,67,72,76,79,84].forEach((n,k)=>piano(t+beat*3+k*.1,n,.05,5));
+  const C=MUS.ctx;MUS.master.gain.setTargetAtTime(0,t+beat*11,2);
   setTimeout(()=>{if(!playing&&MUS.timer){clearInterval(MUS.timer);MUS.timer=null;C.suspend()}},16000);
 }
 function musPlay(){
