@@ -69,3 +69,20 @@ python3 scripts/prep.py raw/osm.json raw/N37.tif raw/N38.tif data
 - 건물 높이: 높이·층수 정보가 있는 약 1,900동 외에는 바닥 면적으로 추정. 지붕은 모두 평지붕.
 - 지형은 지표면(DSM) 데이터라 숲 지역은 실제 땅보다 수 m 높게 나올 수 있음
 - 산지 색은 지형 경사·고도로 판별, 수면은 지형 데이터의 평탄한 저지대로 판별
+
+## 2단계 — 신도시 건설 과정 (`stage2/`)
+
+1단계 원본(위 뷰어)은 그대로 두고, 그 위에 개성특별행정구 재설계와 약 5분짜리 건설 과정(2027.01 → 2029.12)을 얹은 버전입니다.
+
+- 보기: `python3 -m http.server 8000` 후 http://localhost:8000/stage2/ (GitHub Pages에서는 `/kaesong-3d/stage2/`)
+- ▶ 착공: 부지 조성 → ① 공단·발전소 → ② 공공청사 → ③ 병원 → ④ 도로·하이퍼루프·공항·항만 → ⑤ 아파트·대학 → ⑥ 상권·위락 순서로 지어지고, 끝에 전체 전경
+- 연출 카메라, 공사 현장(중장비·공사 차량·인부), 배경 음악(Web Audio로 실시간 생성, 음원 파일 없음)
+
+```
+stage2/index.html        2단계 뷰어 (three.js는 CDN, 데이터는 아래 파일과 ../data 를 불러옴)
+stage2/plan.json         재설계 전체 — 건물·도로·나무·골프장·간판·가로등·차선·명소 이름
+stage2/dem2.json         부지 조성 뒤 지형
+stage2/src/rebuild.py    plan_orig.json + dem2_orig.json → plan.json + dem2.json (공정 순서·골프장·거리 디테일 생성)
+```
+
+공정표(시기·속도)와 자막은 `stage2/index.html`이 불러올 때 계산합니다(`retime()`).
