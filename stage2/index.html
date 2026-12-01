@@ -607,8 +607,21 @@ function normalizeEnds(){
   for(const c of plan.C)c[7]=Math.min(c[7],c[5]===14?.034:.02);
   const LIM=0.965,byG=new Map();
   for(const p of parts){let r=p.o;while(r.parent&&r.parent!==scene)r=r.parent;if(!byG.has(r))byG.set(r,[]);byG.get(r).push(p)}
+  // 시설 묶음 안에서도 아래가 끝난 뒤에 위가 지어지게 (레일은 기둥 뒤, 지붕·첨탑은 몸체 뒤)
+  const bx=new THREE.Box3();
+  for(const [g,list] of byG){if(list.length<2)continue;g.updateMatrixWorld(true);
+    for(const p of list){const o=p.o;if(p.mode==='y'&&p.sy!==1)o.scale.y=p.sy;if(p.ss)o.scale.copy(p.ss);if(p.sx!=null)o.scale.x=p.sx;o.updateMatrixWorld(true);
+      const wasV=o.visible;o.visible=true;bx.setFromObject(o);o.visible=wasV;if(bx.isEmpty()){p.bb=null;continue}
+      p.bb=[bx.min.x,bx.max.x,bx.min.z,bx.max.z,bx.min.y,bx.max.y,(bx.min.x+bx.max.x)/2,(bx.min.z+bx.max.z)/2]}
+    const L2=list.filter(p=>p.bb),ord=L2.slice().sort((p,q)=>p.bb[4]-q.bb[4]),inXZ=(bb,x,z,pad)=>x>=bb[0]-pad&&x<=bb[1]+pad&&z>=bb[2]-pad&&z<=bb[3]+pad;
+    for(const p of ord){const B=p.bb;let need=-1,near=null,nd=160;
+      for(const q of L2){if(q===p)continue;const A=q.bb;if(A[4]>=B[4]-1)continue;
+        if(A[5]>=B[4]-5&&(inXZ(A,B[6],B[7],6)||inXZ(B,A[6],A[7],2)))need=Math.max(need,q.t0+q.d);
+        const d=Math.hypot(A[6]-B[6],A[7]-B[7]);if(d<nd){nd=d;near=q}}
+      if(need<0&&near&&B[4]-H2(B[6],B[7])*ts>6)need=near.t0+near.d;
+      if(need>p.t0)p.t0=need}}
   for(const [g,list] of byG){let a=1e9,b=0;for(const p of list){a=Math.min(a,p.t0);b=Math.max(b,p.t0+p.d)}
-    const end=Math.min(LIM,a+.055);if(b<=end)continue;          // 드림랜드·관문대교 같은 큰 시설도 약 13초 안에 완성
+    const end=Math.min(LIM,a+(list.length>150?.075:.055));if(b<=end)continue;          // 드림랜드·관문대교 같은 큰 시설도 약 13초 안에 완성
     const k=(end-a)/(b-a);for(const p of list){p.t0=a+(p.t0-a)*k;p.d*=k}
     if(cables&&cableT&&cables.parent===g)cableT=cableT.map(t=>a+(t-a)*k)}
   for(const t of plan._allTrees)if(t[4]+.06>LIM)t[4]=LIM-.06-.02*hash(t[0]);
