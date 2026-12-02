@@ -69,6 +69,8 @@ body.s1 #chips .pc{display:none}
 .lb::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:6px;box-shadow:0 0 0 2px var(--bg)}
 .lb.pl::before{background:#e58fd0}
 .lb.sec{font:600 18px/1 "Noto Serif KR",serif;opacity:.9}.lb.sec::before{display:none}
+#flash{position:fixed;left:50%;top:45%;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:rgba(10,14,20,.62);color:#fff;font:600 44px/112px system-ui,sans-serif;text-align:center;opacity:0;pointer-events:none}
+#flash.on{animation:fl .7s ease-out}@keyframes fl{0%{opacity:.95;transform:scale(.8)}100%{opacity:0;transform:scale(1.35)}}
 #cap{position:fixed;left:50%;top:18px;transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:rgba(10,14,20,.62);color:#fff;font:600 17px/1.3 "Noto Serif KR",serif;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
 @media(max-width:700px){#cap{top:auto;bottom:250px;font-size:14px}}
 #ttl{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%) scale(.94);font:700 clamp(26px,5vw,58px)/1.15 "Noto Serif KR",serif;color:#fff;text-shadow:0 2px 24px rgba(0,0,0,.75),0 0 2px rgba(0,0,0,.9);opacity:0;transition:opacity .7s,transform 2.6s ease-out;pointer-events:none;text-align:center;width:90%;text-wrap:balance}
@@ -88,6 +90,7 @@ body.s1 #chips .pc{display:none}
 <div id="labels"></div>
 <div id="fade" aria-hidden="true"></div>
 <div id="cap" aria-live="polite"></div>
+<div id="flash" aria-hidden="true"></div>
 <div id="ttl" aria-hidden="true"></div>
 <div id="load">개성 지도와 재설계 계획을 불러오는 중…</div>
 <button id="open" aria-controls="head">개성 재설계 ▾</button>
@@ -117,7 +120,7 @@ body.s1 #chips .pc{display:none}
     <button id="nt" aria-pressed="true">밤 모형</button>
     <button id="rs">처음 시점</button>
   </div>
-  <div class="note">기본 지형·기존 건물: © OpenStreetMap 기여자, Copernicus DEM 30m. 신도시·공단·하이퍼루프는 구역 배치도를 바탕으로 만든 가상 계획이에요.</div>
+  <div class="note"><b id="ver">버전 12.02-E</b> · 기본 지형·기존 건물: © OpenStreetMap 기여자, Copernicus DEM 30m. 신도시·공단·하이퍼루프는 구역 배치도를 바탕으로 만든 가상 계획이에요.</div>
 </section>
 <nav id="stages" class="card" aria-label="단계">
   <button data-s="1" aria-pressed="false">1단계<small>원본</small></button>
@@ -1277,6 +1280,7 @@ const ray=new THREE.Raycaster(),mv=new THREE.Vector2();let down=null;
 renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
 renderer.domElement.addEventListener('pointerup',e=>{
   if(!down||!bMesh||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;
+  if(stage===2&&(playing||(T>0&&T<1))){$('play').click();return}      // 재생 중·일시정지 중에는 화면을 누르면 멈춤/계속
   const r=renderer.domElement.getBoundingClientRect();
   mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
   ray.setFromCamera(mv,camera);const objs=[bMesh,terrain];if(stage>=2&&PB)objs.unshift(PB,APS,APT,FS,FG,HBM);
@@ -1311,13 +1315,19 @@ function musInit(){
   const m=C.createGain();m.gain.value=0;m.connect(C.destination);MUS.master=m;
   const comp=C.createDynamicsCompressor();comp.threshold.value=-16;comp.knee.value=8;comp.ratio.value=5;comp.attack.value=.004;comp.release.value=.25;const sg=C.createGain();sg.gain.value=.62;comp.connect(sg);sg.connect(m);MUS.sg=sg;
   const shelf=C.createBiquadFilter();shelf.type='lowshelf';shelf.frequency.value=160;shelf.gain.value=-7;shelf.connect(comp);const hp=C.createBiquadFilter();hp.type='highpass';hp.frequency.value=45;hp.connect(shelf);
-  const out=C.createGain();out.gain.value=1.6;out.connect(hp);MUS.out=out;
+  MUS.hp=hp;MUS.comp=comp;
   const len=Math.floor(C.sampleRate*4.2),ir=C.createBuffer(2,len,C.sampleRate);
   for(let ch=0;ch<2;ch++){const d=ir.getChannelData(ch);for(let i=0;i<len;i++){const t=i/len;d[i]=(Math.random()*2-1)*Math.pow(1-t,3.2)*(i<C.sampleRate*.02?i/(C.sampleRate*.02):1)}}
-  const rv=C.createConvolver();rv.buffer=ir;const rg=C.createGain();rg.gain.value=.5;rv.connect(rg);rg.connect(comp);MUS.rev=rv;
-  const ws=C.createWaveShaper(),cv=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;cv[i]=Math.tanh(2.4*x)}ws.curve=cv;const wg=C.createGain();wg.gain.value=.55;ws.connect(wg);wg.connect(out);MUS.drive=ws;
+  MUS.ir=ir;
+  const cv=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;cv[i]=Math.tanh(2.4*x)}MUS.cv=cv;musBus();
   const nb=C.createBuffer(1,C.sampleRate*2,C.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;MUS.noise=nb;
 }
+function musBus(){   // 소리가 지나가는 길을 새로 깔아, 이미 울리고 있던 음을 한 번에 끊음 (되감기·건너뛰기용)
+  const C=MUS.ctx;for(const n of MUS.bus||[])try{n.disconnect()}catch(e){}
+  const out=C.createGain();out.gain.value=1.6;out.connect(MUS.hp);const rv=C.createConvolver();rv.buffer=MUS.ir;const rg=C.createGain();rg.gain.value=.5;rv.connect(rg);rg.connect(MUS.comp);
+  const ws=C.createWaveShaper();ws.curve=MUS.cv;const wg=C.createGain();wg.gain.value=.55;ws.connect(wg);wg.connect(out);MUS.out=out;MUS.rev=rv;MUS.drive=ws;MUS.bus=[out,rg,wg]}
+const musStepAt=()=>Math.floor(T*DUR/(60/112/4)/16)*16;      // 영상 시점에 해당하는 음악 위치(마디 첫 박)
+function musSeek(){if(!MUS.ctx)return;const C=MUS.ctx;musBus();MUS.step=musStepAt();MUS.sec=-1;MUS.fin=false;MUS.next=C.currentTime+.12}
 const NOTE=n=>440*Math.pow(2,(n-69)/12);
 function send(node,amt){if(amt<=0)return;const g=MUS.ctx.createGain();g.gain.value=amt;node.connect(g);g.connect(MUS.rev)}
 function tone(o){
@@ -1431,7 +1441,7 @@ function musFinale(t){   // 끝: 다장조로 밝게 풀리는 긴 화음
 function musPlay(){
   if(!MUS.on)return;musInit();const C=MUS.ctx;C.resume();
   if(MUS.fin){MUS.fin=false;MUS.sec=-1}
-  if(!MUS.timer){MUS.next=C.currentTime+.1;MUS.step=0;MUS.sec=-1;MUS.timer=setInterval(musSchedule,60)}else if(MUS.next<C.currentTime)MUS.next=C.currentTime+.05;
+  if(!MUS.timer){MUS.next=C.currentTime+.1;MUS.step=musStepAt();MUS.sec=-1;MUS.timer=setInterval(musSchedule,60)}else if(MUS.next<C.currentTime)MUS.next=C.currentTime+.05;
   MUS.master.gain.cancelScheduledValues(C.currentTime);MUS.master.gain.setTargetAtTime(.85,C.currentTime,.4);
 }
 function musStop(fade){
@@ -1440,20 +1450,25 @@ function musStop(fade){
   else setTimeout(()=>{if(!playing)C.suspend()},140);          // 일시정지: 소리를 바로 멈추고 그 자리에서 다시 이어짐
 }
 // transport controls
-let lastTouch=0,dragging=false;const stopInertia=()=>{controls.enableDamping=false;controls.update();controls.enableDamping=true};   // 끌기 관성을 없애 화면이 바로 멈추게
+let lastTouch=0,dragging=false;function flash(t){const el=$('flash');el.textContent=t;el.classList.remove('on');void el.offsetWidth;el.classList.add('on')}
+const stopInertia=()=>{controls.enableDamping=false;controls.update();controls.enableDamping=true};   // 끌기 관성을 없애 화면이 바로 멈추게
 const setFollow=v=>{follow=v;if(v)stopInertia();if(v)DIR.shot=null;else caption('')};
 $('play').onclick=()=>{if(!plan)return;const fresh=T>=1||T<=0;if(T>=1){T=0;dirty=true}playing=!playing;
-  if(playing){controls.autoRotate=false;if(fresh){DIR.n=0;DIR.lastHL=-9;DIR.shown.clear()}if(!follow||fresh)setFollow(true);else if(DIR.moved)DIR.shot=null;DIR.moved=false;dirty=true;if(MUS.on)musPlay()}
-  else{controls.autoRotate=false;stopInertia();musStop(false)}
+  flash(playing?'▶':'❚❚');
+  if(playing){controls.autoRotate=false;if(DIR.capSave!=null){caption(DIR.capSave);DIR.capSave=null}if(fresh){musSeek();DIR.n=0;DIR.lastHL=-9;DIR.shown.clear()}if(!follow||fresh)setFollow(true);else if(DIR.moved)DIR.shot=null;DIR.moved=false;dirty=true;if(MUS.on)musPlay()}
+  else{controls.autoRotate=false;stopInertia();musStop(false);DIR.capSave=$('cap').textContent;caption('❚❚ 일시정지 — 화면이나 ▶ 버튼을 누르면 이어져요')}
   lastFrame=performance.now();updateHUD()};
 $('speed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;speed=+b.dataset.v;document.querySelectorAll('#speed button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
-$('scrub').oninput=e=>{T=+e.target.value/1000;dirty=true;DIR.shot=null;DIR.shown.clear();DIR.lastHL=-9;lastPh=-1;caption('');if(T<1&&MUS.fin){MUS.fin=false;MUS.sec=-1;if(MUS.ctx&&playing)musPlay()}};
-$('scrub').onchange=e=>e.target.blur();
+$('scrub').oninput=e=>{T=+e.target.value/1000;dirty=true;DIR.shot=null;DIR.shown.clear();DIR.lastHL=-9;lastPh=-1;caption('');
+  if(MUS.ctx){MUS.master.gain.cancelScheduledValues(MUS.ctx.currentTime);MUS.master.gain.setTargetAtTime(0,MUS.ctx.currentTime,.02)}};   // 끄는 동안은 소리를 줄이고
+$('scrub').onchange=e=>{e.target.blur();musSeek();if(playing&&MUS.on)musPlay()};                                                        // 놓으면 음악도 그 시점으로 건너뜀
 $('mus').onclick=e=>{MUS.on=!MUS.on;$('mus').textContent=MUS.on?'🔊':'🔇';e.currentTarget.setAttribute('aria-pressed',MUS.on);if(MUS.on){if(playing)musPlay()}else musStop(false)};
 controls.addEventListener('end',()=>{dragging=false;lastTouch=performance.now()});
 controls.addEventListener('start',()=>{dragging=true;lastTouch=performance.now();if(follow&&playing)setFollow(false);else if(follow)DIR.moved=true;controls.autoRotate=false});
 $('stages').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled&&plan)setStage(+b.dataset.s)});
-addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body&&stage>=2){e.preventDefault();$('play').click()}});
+addEventListener('keydown',e=>{if(e.code!=='Space'||stage<2||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)&&e.target.type!=='range')return;e.preventDefault();if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();($('play')).click()});
+addEventListener('keyup',e=>{if(e.code==='Space')e.preventDefault()});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(b)b.blur()});
 
 
 // ---- 연출 카메라: cuts between close shots of whatever is being built right now ----
@@ -1559,7 +1574,7 @@ function applyShot(now){
 function cutTo(now){
   if(DIR.busy)return;const f=$('fade');DIR.busy=true;
   if(!DIR.shot){if(!newShot(now))DIR.busy=false;else DIR.busy=false;return}
-  f.style.opacity=1;setTimeout(()=>{const t=ANIM;if(!newShot(t))DIR.shot.t0=t-DIR.shot.dur+1500;f.style.opacity=0;DIR.busy=false},240);
+  f.style.opacity=1;setTimeout(()=>{if(!playing){f.style.opacity=0;DIR.busy=false;return}const t=ANIM;if(!newShot(t))DIR.shot.t0=t-DIR.shot.dur+1500;f.style.opacity=0;DIR.busy=false},240);
 }
 const v3=new THREE.Vector3();
 function tick(now){
