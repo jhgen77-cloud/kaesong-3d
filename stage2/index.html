@@ -120,7 +120,7 @@ body.s1 #chips .pc{display:none}
     <button id="nt" aria-pressed="true">밤 모형</button>
     <button id="rs">처음 시점</button>
   </div>
-  <div class="note"><b id="ver">버전 12.02-F</b> · 기본 지형·기존 건물: © OpenStreetMap 기여자, Copernicus DEM 30m. 신도시·공단·하이퍼루프는 구역 배치도를 바탕으로 만든 가상 계획이에요.</div>
+  <div class="note"><b id="ver">버전 12.02-G</b> · 기본 지형·기존 건물: © OpenStreetMap 기여자, Copernicus DEM 30m. 신도시·공단·하이퍼루프는 구역 배치도를 바탕으로 만든 가상 계획이에요.</div>
 </section>
 <nav id="stages" class="card" aria-label="단계">
   <button data-s="1" aria-pressed="false">1단계<small>원본</small></button>
@@ -286,7 +286,7 @@ function buildTerrain(){
 // stage-2 road expansion: existing narrow roads widened to city standards (old town untouched)
 const pipJS=(x,z,p)=>{let ins=false;for(let i=0,j=p.length-2;i<p.length;j=i,i+=2){const xi=p[i],zi=p[i+1],xj=p[j],zj=p[j+1];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi+1e-9)+xi)ins=!ins}return ins};
 const WIDEN={14:36,12:30,11:30,9:20,7:16,6:14,5:10,4.5:9,4:8,3:6,2.5:5};
-function widen(r){const c=r[0],n=c.length/2|0,k=(n>>1)*2;if(plan&&plan.theme&&plan.theme.blob&&pipJS(c[k],c[k+1],plan.theme.blob))return 0;if(plan&&plan.vlobe&&pipJS(c[k],c[k+1],plan.vlobe))return 0;if(plan&&Math.hypot(c[k]-1150,c[k+1]-12550)<420)return 0;if(plan&&plan.oldtown&&pipJS(c[k],c[k+1],plan.oldtown))return r[1];if(plan&&r[1]<12)for(let q=0;q<4;q++)if(pipJS(c[k],c[k+1],plan.zones[q].pts))return 0;return WIDEN[r[1]]||r[1]*1.8}
+function widen(r){const c=r[0],n=c.length/2|0,k=(n>>1)*2;if(plan&&plan.theme&&plan.theme.blob&&pipJS(c[k],c[k+1],plan.theme.blob))return 0;if(plan&&plan.vlobe&&pipJS(c[k],c[k+1],plan.vlobe))return 0;if(plan&&plan.civic){const [lx,lz,rx,rz]=plan.civic.lake;if(Math.hypot((c[k]-lx)/rx,(c[k+1]-lz)/rz)<1.25)return 0}if(plan&&Math.hypot(c[k]-1150,c[k+1]-12550)<420)return 0;if(plan&&plan.oldtown&&pipJS(c[k],c[k+1],plan.oldtown))return r[1];if(plan&&r[1]<12)for(let q=0;q<4;q++)if(pipJS(c[k],c[k+1],plan.zones[q].pts))return 0;return WIDEN[r[1]]||r[1]*1.8}
 let roadsA=[],roadsB=[];
 function buildRoads(list,order,wf){
   const P=[],G=[],G2=[],step=30;
