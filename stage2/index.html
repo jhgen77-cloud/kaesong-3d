@@ -590,7 +590,8 @@ function retime(){   // 공정표 다듬기: 빠른 시공, 즐길 곳은 마지
 let RING=null,ringK=0;const RINGS=[];
 function buildRings(){const g=new THREE.RingGeometry(.86,1,40);g.rotateX(-Math.PI/2);RING=new THREE.InstancedMesh(g,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}),140);RING.frustumCulled=false;RING.count=140;scene.add(RING);
   for(let k=0;k<140;k++){RING.setMatrixAt(k,ZERO);RING.setColorAt(k,COL.setRGB(0,0,0));RINGS.push(null)}}
-function ringAt(x,y,z,r){if(!RING||!playing)return;RINGS[ringK]={x,y,z,r,t0:performance.now()};ringK=(ringK+1)%140}
+let ANIM=0;   // 재생 중에만 흐르는 시계 (ms)
+function ringAt(x,y,z,r){if(!RING||!playing)return;RINGS[ringK]={x,y,z,r,t0:ANIM};ringK=(ringK+1)%140}
 function updateRings(now){if(!RING)return;let any=false;
   for(let k=0;k<140;k++){const r=RINGS[k];if(!r)continue;const u=(now-r.t0)/1100;if(u>=1){RINGS[k]=null;RING.setMatrixAt(k,ZERO);any=true;continue}
     const e=1-(1-u)*(1-u),s=r.r*(.7+1.9*e),f=(1-u)*(1-u)*.9;E.set(0,0,0);Q.setFromEuler(E);V.set(r.x,r.y+1+e*4,r.z);SC.set(s,1,s);M4.compose(V,Q,SC);RING.setMatrixAt(k,M4);RING.setColorAt(k,COL.setRGB(f,f*.86,f*.5));any=true}
@@ -1441,13 +1442,16 @@ function musStop(fade){
 }
 // transport controls
 const setFollow=v=>{follow=v;$('fol').setAttribute('aria-pressed',v);if(v)DIR.shot=null;else caption('')};
-$('play').onclick=()=>{if(!plan)return;if(T>=1){T=0;dirty=true}playing=!playing;if(playing){setFollow(true);controls.autoRotate=false;DIR.shot=null;DIR.n=0;DIR.lastHL=-9;if(T<.02)DIR.shown.clear();dirty=true;musPlay()}else{controls.autoRotate=false;musStop(false);caption('')}lastFrame=performance.now();updateHUD()};
+$('play').onclick=()=>{if(!plan)return;const fresh=T>=1||T<=0;if(T>=1){T=0;dirty=true}playing=!playing;
+  if(playing){controls.autoRotate=false;if(fresh){setFollow(true);DIR.n=0;DIR.lastHL=-9;DIR.shown.clear()}else if(DIR.moved&&follow)DIR.shot=null;DIR.moved=false;dirty=true;if(MUS.on)musPlay()}
+  else{controls.autoRotate=false;musStop(false)}
+  lastFrame=performance.now();updateHUD()};
 $('speed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;speed=+b.dataset.v;document.querySelectorAll('#speed button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
 $('scrub').oninput=e=>{T=+e.target.value/1000;dirty=true;DIR.shot=null;DIR.shown.clear();DIR.lastHL=-9;lastPh=-1;caption('');if(T<1&&MUS.fin){MUS.fin=false;MUS.sec=-1;if(MUS.ctx&&playing)musPlay()}};
 $('scrub').onchange=e=>e.target.blur();
 $('fol').onclick=()=>setFollow(!follow);
 $('mus').onclick=e=>{MUS.on=!MUS.on;e.currentTarget.setAttribute('aria-pressed',MUS.on);if(MUS.on){if(playing)musPlay()}else musStop(false)};
-controls.addEventListener('start',()=>{if(follow)setFollow(false);controls.autoRotate=false});
+controls.addEventListener('start',()=>{if(follow&&playing)setFollow(false);else if(follow)DIR.moved=true;controls.autoRotate=false});
 $('stages').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled&&plan)setStage(+b.dataset.s)});
 addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body&&stage>=2){e.preventDefault();$('play').click()}});
 
@@ -1555,19 +1559,19 @@ function applyShot(now){
 function cutTo(now){
   if(DIR.busy)return;const f=$('fade');DIR.busy=true;
   if(!DIR.shot){if(!newShot(now))DIR.busy=false;else DIR.busy=false;return}
-  f.style.opacity=1;setTimeout(()=>{const t=performance.now();if(!newShot(t))DIR.shot.t0=t-DIR.shot.dur+1500;f.style.opacity=0;DIR.busy=false},240);
+  f.style.opacity=1;setTimeout(()=>{const t=ANIM;if(!newShot(t))DIR.shot.t0=t-DIR.shot.dur+1500;f.style.opacity=0;DIR.busy=false},240);
 }
 const v3=new THREE.Vector3();
 function tick(now){
   if(fly){const u=Math.min(1,(now-fly.t0)/fly.d),e=u<.5?4*u*u*u:1-(-2*u+2)**3/2;
     controls.target.lerpVectors(fly.ft,fly.tt,e);camera.position.lerpVectors(fly.fp,fly.tp,e);if(u>=1)fly=null}
   if(plan&&PB&&plan._allTrees&&stage>=2){
-    if(playing){T=Math.min(1,T+(now-lastFrame)/1000*speed/DUR);dirty=true;if(T>=1){playing=false;controls.autoRotate=follow;controls.autoRotateSpeed=0.25;updateHUD();if(MUS.ctx&&MUS.timer)musFinale(MUS.ctx.currentTime+.05);else musStop(true)}}
-    lastFrame=now;
+    if(playing){ANIM+=now-lastFrame;T=Math.min(1,T+(now-lastFrame)/1000*speed/DUR);dirty=true;if(T>=1){playing=false;controls.autoRotate=follow;controls.autoRotateSpeed=0.25;updateHUD();if(MUS.ctx&&MUS.timer)musFinale(MUS.ctx.currentTime+.05);else musStop(true)}}
+    lastFrame=now;const an=ANIM;
     if(dirty){applyGrade(false);updatePlan(false);dirty=false}
-    if(++crTick%2===0)updateCranes(now);updateSites(now);updateRings(now);phaseTitle();
-    if(wheel&&wheel.visible)wheel.rotation.z=now*0.00012;
-    if(follow&&playing&&!fly){if(TB()>=.925&&T>=GR1){if(!DIR.shot||DIR.shot.ty!=='final')finalShot(now)}else if(!DIR.shot||now-DIR.shot.t0>DIR.shot.dur)cutTo(now);if(DIR.shot)applyShot(now)}
+    if(playing||crTick<2){if(++crTick%2===0)updateCranes(an);updateSites(an);updateRings(an)}phaseTitle();
+    if(wheel&&wheel.visible)wheel.rotation.z=an*0.00012;
+    if(follow&&playing&&!fly){if(TB()>=.925&&T>=GR1){if(!DIR.shot||DIR.shot.ty!=='final')finalShot(an)}else if(!DIR.shot||an-DIR.shot.t0>DIR.shot.dur)cutTo(an);if(DIR.shot)applyShot(an)}
   }else lastFrame=now;
   controls.update();
   if(dem){
