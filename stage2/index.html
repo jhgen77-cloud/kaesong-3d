@@ -49,7 +49,7 @@ body.s1 .legend,body.s1 .s2only{display:none}
 #info dt{color:var(--mute)}#info dd{margin:0;text-align:right;white-space:nowrap}
 #info .x{position:absolute;top:4px;right:4px;border:0;min-height:36px;padding:0 12px}
 #bar{position:fixed;left:16px;right:16px;bottom:16px;padding:6px 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#play{min-width:96px;font-weight:600;background:var(--red);border-color:var(--red);color:#fff}
+#bar,#life{z-index:30}#play{min-width:120px;touch-action:manipulation;font-weight:600;background:var(--red);border-color:var(--red);color:#fff}
 #speed{display:flex;gap:2px}
 #speed button{padding:0 10px}
 #scrub{flex:1 1 200px;width:auto}
@@ -120,7 +120,7 @@ body.s1 #chips .pc{display:none}
     <button id="nt" aria-pressed="true">밤 모형</button>
     <button id="rs">처음 시점</button>
   </div>
-  <div class="note"><b id="ver">버전 12.02-E</b> · 기본 지형·기존 건물: © OpenStreetMap 기여자, Copernicus DEM 30m. 신도시·공단·하이퍼루프는 구역 배치도를 바탕으로 만든 가상 계획이에요.</div>
+  <div class="note"><b id="ver">버전 12.02-F</b> · 기본 지형·기존 건물: © OpenStreetMap 기여자, Copernicus DEM 30m. 신도시·공단·하이퍼루프는 구역 배치도를 바탕으로 만든 가상 계획이에요.</div>
 </section>
 <nav id="stages" class="card" aria-label="단계">
   <button data-s="1" aria-pressed="false">1단계<small>원본</small></button>
@@ -1199,12 +1199,13 @@ function phaseIdx(){if(T<GR1)return 0;const tb=TB();if(tb>=1)return 7;let k=0;fo
 function phase(){
   if(T<=0)return '착공 대기';if(T>=1)return '완공 · 3단계 도시 생활 준비 중';if(TB()>=1)return '🎉 완공 — 개성특별행정구 전경';return PHASES[phaseIdx()][1];
 }
+const setTxt=(id,t)=>{const e=$(id);if(e.textContent!==t)e.textContent=t};
 function updateHUD(){
   const N=plan.B.length,[yy,mm]=ym(T);
   $('yr').textContent=TB()>=1&&T>=GR1?'2029년 12월':yy+'년 '+mm+'월';$('ph').textContent=phase()+(T>0&&TB()<1?` · 준공 ${doneN.toLocaleString('ko-KR')} / ${N.toLocaleString('ko-KR')}동`:'');
   $('sL').textContent=Math.round(doneN/N*100)+'%';
   const sc=$('scrub');if(document.activeElement!==sc)sc.value=Math.round(T*1000);
-  $('play').textContent=playing?'❚❚ 일시정지':T>=1?'↺ 다시 보기':T>0?'▶ 계속':'▶ 착공';$('play').setAttribute('aria-pressed',playing);
+  setTxt('play',playing?'❚❚ 일시정지':T>=1?'↺ 다시 보기':T>0?'▶ 계속':'▶ 착공');if($('play').getAttribute('aria-pressed')!==String(playing))$('play').setAttribute('aria-pressed',playing);
 }
 function setStage(s){
   stage=s;document.body.classList.toggle('s1',s===1);
@@ -1327,8 +1328,8 @@ function musBus(){   // 소리가 지나가는 길을 새로 깔아, 이미 울�
   const out=C.createGain();out.gain.value=1.6;out.connect(MUS.hp);const rv=C.createConvolver();rv.buffer=MUS.ir;const rg=C.createGain();rg.gain.value=.5;rv.connect(rg);rg.connect(MUS.comp);
   const ws=C.createWaveShaper();ws.curve=MUS.cv;const wg=C.createGain();wg.gain.value=.55;ws.connect(wg);wg.connect(out);MUS.out=out;MUS.rev=rv;MUS.drive=ws;MUS.bus=[out,rg,wg]}
 const musStepAt=()=>Math.floor(T*DUR/(60/112/4)/16)*16;      // 영상 시점에 해당하는 음악 위치(마디 첫 박)
-function musSeek(){if(!MUS.ctx)return;const C=MUS.ctx;musBus();MUS.step=musStepAt();MUS.sec=-1;MUS.fin=false;MUS.next=C.currentTime+.12}
-const NOTE=n=>440*Math.pow(2,(n-69)/12);
+function musSeek(){if(!MUS.ctx)return;const C=MUS.ctx;musBus();MUS.step=musStepAt();MUS.sec=-1;MUS.fin=false;MUS.hit=true;MUS.next=C.currentTime+.25}
+const NOTE=n=>440*Math.pow(2,(n-69+(MUS.tr||0))/12);
 function send(node,amt){if(amt<=0)return;const g=MUS.ctx.createGain();g.gain.value=amt;node.connect(g);g.connect(MUS.rev)}
 function tone(o){
   const C=MUS.ctx,os=C.createOscillator(),g=C.createGain(),fl=C.createBiquadFilter(),t=o.t,dur=o.dur,att=o.att||.01,rel=Math.min(o.rel||.2,dur);
@@ -1401,9 +1402,10 @@ function musSchedule(){
     if(MUS.fin){MUS.next+=six;MUS.step++;continue}
     let sec=musSection();
     if(sec===8){musFinale(t);MUS.next+=six;MUS.step++;continue}
-    if(sec!==MUS.sec&&st===0){MUS.sg.gain.setTargetAtTime([.62,.7,.78,.86,.93,1,1.1,1.0][sec],t,1.2);MUS.sec=sec}
+    if(sec!==MUS.sec&&st===0){MUS.sg.gain.setTargetAtTime([.62,.7,.78,.86,.93,1,1.1,1.0][sec],t,1.2);MUS.tr=[0,0,2,2,4,5,7,7][sec];MUS.sec=sec}
     sec=Math.max(0,MUS.sec);const out=sec===7;                       // 완공 뒤: 넓게 펼쳐지는 마무리
     const [bass,ct]=CH[bar%16],barDur=16*six,acc=st===0||st===6||st===12,L=out?5:sec;
+    if(MUS.hit&&st===0){MUS.hit=false;stab(t,[bass,bass+12,ct[0],ct[1],ct[2],ct[0]+12],.05,.6);[ct[0]+12,ct[1]+12,ct[2]+12,ct[0]+24].forEach((n,k)=>piano(t+k*.07,n,.07,2.5))}
     if(st===0){
       strs(t,[bass,bass-12],barDur+.4,.014+.002*L,420+50*L,.5);
       if(sec>=1)strs(t,ct,barDur+.4,.007+.0018*L,950+200*L,.5);
@@ -1460,8 +1462,9 @@ $('play').onclick=()=>{if(!plan)return;const fresh=T>=1||T<=0;if(T>=1){T=0;dirty
   lastFrame=performance.now();updateHUD()};
 $('speed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;speed=+b.dataset.v;document.querySelectorAll('#speed button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
 $('scrub').oninput=e=>{T=+e.target.value/1000;dirty=true;DIR.shot=null;DIR.shown.clear();DIR.lastHL=-9;lastPh=-1;caption('');
-  if(MUS.ctx){MUS.master.gain.cancelScheduledValues(MUS.ctx.currentTime);MUS.master.gain.setTargetAtTime(0,MUS.ctx.currentTime,.02)}};   // 끄는 동안은 소리를 줄이고
-$('scrub').onchange=e=>{e.target.blur();musSeek();if(playing&&MUS.on)musPlay()};                                                        // 놓으면 음악도 그 시점으로 건너뜀
+  if(MUS.ctx){MUS.master.gain.cancelScheduledValues(MUS.ctx.currentTime);MUS.master.gain.setTargetAtTime(0,MUS.ctx.currentTime,.02)}
+  clearTimeout(MUS.seekT);MUS.seekT=setTimeout(()=>{musSeek();if(playing&&MUS.on)musPlay()},250)};   // 끄는 동안은 소리를 줄이고
+$('scrub').onchange=e=>{e.target.blur()};                                                        // 놓으면 음악도 그 시점으로 건너뜀
 $('mus').onclick=e=>{MUS.on=!MUS.on;$('mus').textContent=MUS.on?'🔊':'🔇';e.currentTarget.setAttribute('aria-pressed',MUS.on);if(MUS.on){if(playing)musPlay()}else musStop(false)};
 controls.addEventListener('end',()=>{dragging=false;lastTouch=performance.now()});
 controls.addEventListener('start',()=>{dragging=true;lastTouch=performance.now();if(follow&&playing)setFollow(false);else if(follow)DIR.moved=true;controls.autoRotate=false});
